@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <link rel="stylesheet" href="sidepanel.css">
+  <title>Stash — Side Panel</title>
+</head>
+<body>
+
+  <div class="atmosphere"></div>
+  <div class="dot-pattern"></div>
+
+  <!-- Header -->
+  <div class="sp-header">
+    <div class="logo-group">
+      <div class="logo-mark">⚡</div>
+      <span class="logo-text">Stash</span>
+    </div>
+    <div class="sp-header-right">
+      <div class="sp-stat">
+        <span class="sp-stat-icon">🔥</span>
+        <span class="sp-stat-value" id="spStreak">0</span>
+      </div>
+      <div class="sp-stat">
+        <span class="sp-stat-icon">📌</span>
+        <span class="sp-stat-value" id="spTotal">0</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Search -->
+  <div class="sp-search">
+    <span class="sp-search-icon">🔍</span>
+    <input type="text" class="sp-search-input" id="spSearch" placeholder="Search your stash...">
+  </div>
+
+  <!-- Collection Filter -->
+  <div class="sp-collections" id="spCollections"></div>
+
+  <!-- Bookmark Grid -->
+  <div class="sp-bookmarks" id="spBookmarks"></div>
+
+  <script src="sidepanel.js"></script>
+</body>
+</html>
