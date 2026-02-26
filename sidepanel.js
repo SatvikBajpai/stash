@@ -1,235 +1,171 @@
-// Stash — Side Panel Controller
+// Stash v2 — Side Panel
 
-const TAG_COLORS = [
-  'tag-color-1', 'tag-color-2', 'tag-color-3', 'tag-color-4',
-  'tag-color-5', 'tag-color-6', 'tag-color-7', 'tag-color-8'
-];
-
-const COL_BARS = {
-  '#F5A623': 'col-bar-amber',
-  '#8B5CF6': 'col-bar-purple',
-  '#EC4899': 'col-bar-pink',
-  '#3B82F6': 'col-bar-blue',
-  '#FF6B6B': 'col-bar-coral',
-  '#6EE7B7': 'col-bar-sage',
-};
-
-let stashData = null;
-let activeCollection = 'all';
-let searchQuery = '';
-
-// ===== Init =====
+let data = null;
+let activeCol = 'col_all';
+let query = '';
 
 document.addEventListener('DOMContentLoaded', async () => {
-  await loadData();
-  renderCollections();
-  renderBookmarks();
-  updateStats();
-  setupListeners();
+  data = await load();
+  render();
+  bind();
 });
 
-// Listen for storage changes to keep in sync with popup
-chrome.storage.onChanged.addListener((changes) => {
+// Sync with popup
+chrome.storage.onChanged.addListener(changes => {
   if (changes.stash_data) {
-    stashData = changes.stash_data.newValue;
-    renderCollections();
-    renderBookmarks();
-    updateStats();
+    data = changes.stash_data.newValue;
+    render();
   }
 });
 
-async function loadData() {
-  return new Promise((resolve) => {
-    chrome.storage.local.get(['stash_data'], (result) => {
-      stashData = result.stash_data || {
-        bookmarks: [],
-        collections: [],
-        tags: [],
-        settings: { saveStreak: 0, totalSaved: 0 }
-      };
-      resolve();
+function load() {
+  return new Promise(r => {
+    chrome.storage.local.get(['stash_data'], res => {
+      r(res.stash_data || { collections: [], bookmarks: [], settings: { totalSaved: 0 } });
     });
   });
 }
 
-async function saveData() {
-  return new Promise((resolve) => {
-    chrome.storage.local.set({ stash_data: stashData }, resolve);
-  });
+function save() {
+  return new Promise(r => chrome.storage.local.set({ stash_data: data }, r));
 }
 
-function setupListeners() {
+function bind() {
   document.getElementById('spSearch').addEventListener('input', debounce(() => {
-    searchQuery = document.getElementById('spSearch').value.trim().toLowerCase();
-    renderBookmarks();
-  }, 200));
+    query = document.getElementById('spSearch').value.trim().toLowerCase();
+    renderList();
+  }, 150));
 }
 
-// ===== Stats =====
-
-function updateStats() {
-  document.getElementById('spStreak').textContent = stashData.settings.saveStreak || 0;
-  document.getElementById('spTotal').textContent = stashData.settings.totalSaved || 0;
+function render() {
+  renderSidebar();
+  renderList();
+  document.getElementById('spCount').textContent = data.bookmarks.length;
 }
 
-// ===== Collections =====
+function renderSidebar() {
+  const el = document.getElementById('spCollections');
+  el.innerHTML = '';
+  data.collections.forEach(c => {
+    const count = c.id === 'col_all'
+      ? data.bookmarks.length
+      : data.bookmarks.filter(b => b.collectionId === c.id).length;
 
-function renderCollections() {
-  const container = document.getElementById('spCollections');
-  container.innerHTML = '';
-
-  // All chip
-  const allChip = document.createElement('button');
-  allChip.className = `sp-col-chip ${activeCollection === 'all' ? 'active' : ''}`;
-  allChip.innerHTML = `📚 All <span class="sp-col-count">${stashData.bookmarks.length}</span>`;
-  allChip.addEventListener('click', () => {
-    activeCollection = 'all';
-    renderCollections();
-    renderBookmarks();
-  });
-  container.appendChild(allChip);
-
-  stashData.collections.forEach(col => {
-    const count = stashData.bookmarks.filter(b => b.collectionId === col.id).length;
-    const chip = document.createElement('button');
-    chip.className = `sp-col-chip ${activeCollection === col.id ? 'active' : ''}`;
-    chip.innerHTML = `${col.emoji} ${col.name} <span class="sp-col-count">${count}</span>`;
-    chip.addEventListener('click', () => {
-      activeCollection = col.id;
-      renderCollections();
-      renderBookmarks();
+    const btn = document.createElement('button');
+    btn.className = 'scol-btn' + (activeCol === c.id ? ' active' : '');
+    btn.innerHTML = `
+      <span class="scol-dot" style="background:${c.color}"></span>
+      <span class="scol-label">${esc(c.name)}</span>
+      <span class="scol-num">${count}</span>
+    `;
+    btn.addEventListener('click', () => {
+      activeCol = c.id;
+      renderSidebar();
+      renderList();
     });
-    container.appendChild(chip);
+    el.appendChild(btn);
   });
 }
 
-// ===== Bookmarks =====
+function renderList() {
+  const col = data.collections.find(c => c.id === activeCol);
+  document.getElementById('spTitle').textContent = col ? col.name : 'All Bookmarks';
 
-function renderBookmarks() {
-  const container = document.getElementById('spBookmarks');
-  container.innerHTML = '';
-
-  let bookmarks = [...stashData.bookmarks];
-
-  // Filter by collection
-  if (activeCollection !== 'all') {
-    bookmarks = bookmarks.filter(b => b.collectionId === activeCollection);
+  let bms = [...data.bookmarks];
+  if (activeCol !== 'col_all') {
+    bms = bms.filter(b => b.collectionId === activeCol);
   }
-
-  // Filter by search
-  if (searchQuery) {
-    bookmarks = bookmarks.filter(bm =>
-      bm.title.toLowerCase().includes(searchQuery) ||
-      bm.url.toLowerCase().includes(searchQuery) ||
-      bm.tags.some(t => t.toLowerCase().includes(searchQuery)) ||
-      bm.notes.toLowerCase().includes(searchQuery)
+  if (query) {
+    bms = bms.filter(b =>
+      b.title.toLowerCase().includes(query) ||
+      b.url.toLowerCase().includes(query) ||
+      b.tags.some(t => t.toLowerCase().includes(query)) ||
+      (b.notes || '').toLowerCase().includes(query)
     );
   }
 
-  if (bookmarks.length === 0) {
-    const colName = activeCollection === 'all'
-      ? 'your stash'
-      : stashData.collections.find(c => c.id === activeCollection)?.name || 'this collection';
+  document.getElementById('spResultCount').textContent = bms.length + ' bookmark' + (bms.length !== 1 ? 's' : '');
 
-    container.innerHTML = `
+  const list = document.getElementById('spList');
+  list.innerHTML = '';
+
+  if (bms.length === 0) {
+    list.innerHTML = `
       <div class="sp-empty">
-        <span class="sp-empty-icon">${searchQuery ? '🔭' : '🪐'}</span>
-        <div class="sp-empty-title">${searchQuery ? 'No matches found' : 'Nothing here yet'}</div>
-        <div class="sp-empty-desc">${searchQuery
-          ? 'Try different keywords or clear the search.'
-          : `Save bookmarks to ${colName} using the popup.`
-        }</div>
+        <div class="sp-empty-title">${query ? 'No results' : 'Empty collection'}</div>
+        <div class="sp-empty-desc">${query ? 'Try different keywords.' : 'Save bookmarks to this collection using the popup.'}</div>
       </div>
     `;
     return;
   }
 
-  bookmarks.forEach((bm, idx) => {
-    const card = createCard(bm, idx);
-    container.appendChild(card);
-  });
-}
+  bms.forEach(bm => {
+    const card = document.createElement('a');
+    card.className = 'sp-card';
+    card.href = bm.url;
+    card.target = '_blank';
 
-function createCard(bm, idx) {
-  const col = stashData.collections.find(c => c.id === bm.collectionId);
-  const colBarClass = col ? (COL_BARS[col.color] || 'col-bar-amber') : 'col-bar-amber';
+    const favHtml = bm.favicon
+      ? `<img src="${bm.favicon}" onerror="this.parentElement.innerHTML='<span class=letter>${esc(hostname(bm.url).charAt(0).toUpperCase())}</span>'">`
+      : `<span class="letter">${esc(hostname(bm.url).charAt(0).toUpperCase() || '?')}</span>`;
 
-  const card = document.createElement('a');
-  card.className = `sp-bookmark-card ${colBarClass}`;
-  card.href = bm.url;
-  card.target = '_blank';
-  card.style.animationDelay = `${idx * 40}ms`;
+    const tagsHtml = bm.tags.map(t => `<span class="sp-tag">${esc(t)}</span>`).join('');
+    const noteHtml = bm.notes ? `<div class="sp-card-note">${esc(bm.notes)}</div>` : '';
 
-  const tagsHtml = bm.tags.map((tag, i) =>
-    `<span class="sp-bm-tag ${TAG_COLORS[i % TAG_COLORS.length]}">${escapeHtml(tag)}</span>`
-  ).join('');
-
-  const notesHtml = bm.notes
-    ? `<div class="sp-bm-note">"${escapeHtml(bm.notes)}"</div>`
-    : '';
-
-  card.innerHTML = `
-    <div class="sp-bm-favicon">
-      <img src="${bm.favicon}" alt="" onerror="this.parentElement.innerHTML='🌐'">
-    </div>
-    <div class="sp-bm-content">
-      <div class="sp-bm-title">${escapeHtml(bm.title)}</div>
-      <div class="sp-bm-url">${escapeHtml(bm.url)}</div>
-      ${notesHtml}
-      <div class="sp-bm-meta">
-        ${tagsHtml}
-        <span class="sp-bm-time">${getTimeAgo(bm.createdAt)}</span>
+    card.innerHTML = `
+      <div class="sp-card-fav">${favHtml}</div>
+      <div class="sp-card-body">
+        <div class="sp-card-title">${esc(bm.title)}</div>
+        <div class="sp-card-url">${esc(hostname(bm.url))}</div>
+        ${noteHtml}
+        ${tagsHtml ? `<div class="sp-card-tags">${tagsHtml}</div>` : ''}
       </div>
-    </div>
-    <div class="sp-bm-actions">
-      <button class="sp-bm-action-btn delete-btn" title="Delete">×</button>
-    </div>
-  `;
+      <span class="sp-card-time">${timeAgo(bm.createdAt)}</span>
+      <button class="sp-card-del" title="Delete">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+      </button>
+    `;
 
-  card.querySelector('.delete-btn').addEventListener('click', async (e) => {
-    e.preventDefault();
-    e.stopPropagation();
-    card.style.transform = 'translateX(100%)';
-    card.style.opacity = '0';
-    card.style.transition = 'all 0.3s ease';
-    setTimeout(async () => {
-      stashData.bookmarks = stashData.bookmarks.filter(b => b.id !== bm.id);
-      stashData.settings.totalSaved = Math.max(0, stashData.settings.totalSaved - 1);
-      await saveData();
-      updateStats();
-      renderBookmarks();
-      renderCollections();
-    }, 300);
+    card.querySelector('.sp-card-del').addEventListener('click', async e => {
+      e.preventDefault();
+      e.stopPropagation();
+      card.style.opacity = '0';
+      card.style.transition = 'opacity 200ms';
+      setTimeout(async () => {
+        data.bookmarks = data.bookmarks.filter(b => b.id !== bm.id);
+        data.settings.totalSaved = Math.max(0, data.settings.totalSaved - 1);
+        await save();
+        render();
+      }, 200);
+    });
+
+    list.appendChild(card);
   });
-
-  return card;
 }
 
-// ===== Utilities =====
-
-function getTimeAgo(timestamp) {
-  const seconds = Math.floor((Date.now() - timestamp) / 1000);
-  if (seconds < 60) return 'just now';
-  const minutes = Math.floor(seconds / 60);
-  if (minutes < 60) return `${minutes}m ago`;
-  const hours = Math.floor(minutes / 60);
-  if (hours < 24) return `${hours}h ago`;
-  const days = Math.floor(hours / 24);
-  if (days < 30) return `${days}d ago`;
-  const months = Math.floor(days / 30);
-  return `${months}mo ago`;
+function hostname(url) {
+  try { return new URL(url).hostname.replace('www.', ''); } catch { return url; }
 }
 
-function escapeHtml(str) {
-  const div = document.createElement('div');
-  div.textContent = str;
-  return div.innerHTML;
+function timeAgo(ts) {
+  const s = Math.floor((Date.now() - ts) / 1000);
+  if (s < 60) return 'now';
+  const m = Math.floor(s / 60);
+  if (m < 60) return m + 'm';
+  const h = Math.floor(m / 60);
+  if (h < 24) return h + 'h';
+  const d = Math.floor(h / 24);
+  if (d < 30) return d + 'd';
+  return Math.floor(d / 30) + 'mo';
 }
 
-function debounce(fn, delay) {
-  let timer;
-  return (...args) => {
-    clearTimeout(timer);
-    timer = setTimeout(() => fn(...args), delay);
-  };
+function esc(s) {
+  const d = document.createElement('div');
+  d.textContent = s;
+  return d.innerHTML;
+}
+
+function debounce(fn, ms) {
+  let t;
+  return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); };
 }

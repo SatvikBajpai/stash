@@ -1,549 +1,442 @@
-// Stash — Popup Controller
+// Stash v2 — Popup
 
-const TAG_COLORS = [
-  'tag-color-1', 'tag-color-2', 'tag-color-3', 'tag-color-4',
-  'tag-color-5', 'tag-color-6', 'tag-color-7', 'tag-color-8'
-];
-
-const DOMAIN_TAG_MAP = {
-  'github.com': ['dev', 'code'],
-  'stackoverflow.com': ['dev', 'help'],
-  'youtube.com': ['video', 'media'],
-  'twitter.com': ['social'],
-  'x.com': ['social'],
-  'reddit.com': ['social', 'forum'],
-  'medium.com': ['article', 'reading'],
-  'dev.to': ['dev', 'article'],
-  'figma.com': ['design'],
-  'dribbble.com': ['design', 'inspo'],
-  'behance.net': ['design', 'inspo'],
-  'amazon.com': ['shopping'],
-  'wikipedia.org': ['reference'],
-  'docs.google.com': ['docs', 'work'],
-  'notion.so': ['docs', 'work'],
-  'linkedin.com': ['social', 'work'],
-  'arxiv.org': ['research', 'paper'],
+const DOMAIN_TAGS = {
+  'github.com': ['dev', 'code'], 'gitlab.com': ['dev', 'code'],
+  'stackoverflow.com': ['dev'], 'youtube.com': ['video'],
+  'twitter.com': ['social'], 'x.com': ['social'],
+  'reddit.com': ['social'], 'medium.com': ['article'],
+  'dev.to': ['dev', 'article'], 'figma.com': ['design'],
+  'dribbble.com': ['design'], 'amazon.com': ['shopping'],
+  'wikipedia.org': ['reference'], 'notion.so': ['productivity'],
+  'linkedin.com': ['work'], 'arxiv.org': ['research'],
   'news.ycombinator.com': ['dev', 'news'],
 };
 
-let stashData = null;
+let data = null;
 let currentTab = null;
-let selectedCollection = 'col_default';
-let currentTags = [];
+let selectedCol = 'col_unsorted';
+let tags = [];
+let activeFilter = 'col_all';
 
-// ===== Init =====
-
+// ===== Boot =====
 document.addEventListener('DOMContentLoaded', async () => {
-  await loadData();
-  await loadCurrentTab();
-  renderCollectionChips();
-  renderRecentBookmarks();
-  updateStreakUI();
-  setupEventListeners();
-  checkDuplicate();
-  generateTagSuggestions();
+  data = await load();
+  currentTab = await getTab();
+
+  // Auto-import on first launch
+  if (!data.settings.hasImported) {
+    await doImport(true);
+    data.settings.hasImported = true;
+    await save();
+  }
+
+  renderSaveTab();
+  renderBookmarks();
+  renderSettings();
+  bind();
 });
 
-async function loadData() {
-  return new Promise((resolve) => {
-    chrome.storage.local.get(['stash_data'], (result) => {
-      stashData = result.stash_data || {
-        bookmarks: [],
+function load() {
+  return new Promise(r => {
+    chrome.storage.local.get(['stash_data'], res => {
+      r(res.stash_data || {
         collections: [
-          { id: 'col_default', name: 'Unsorted', emoji: '📥', color: '#F5A623' },
-          { id: 'col_reading', name: 'Read Later', emoji: '📖', color: '#8B5CF6' },
-          { id: 'col_inspo', name: 'Inspiration', emoji: '✨', color: '#EC4899' },
-          { id: 'col_work', name: 'Work', emoji: '💼', color: '#3B82F6' },
+          { id: 'col_all', name: 'All', icon: 'layers', color: '#8B8B8E', system: true },
+          { id: 'col_unsorted', name: 'Unsorted', icon: 'inbox', color: '#8B8B8E', system: true },
+          { id: 'col_readlater', name: 'Read Later', icon: 'book', color: '#3B82F6' },
+          { id: 'col_work', name: 'Work', icon: 'briefcase', color: '#8B5CF6' },
+          { id: 'col_inspo', name: 'Inspiration', icon: 'star', color: '#F59E0B' },
         ],
-        tags: [],
-        settings: { theme: 'dark', saveStreak: 0, lastSaveDate: null, totalSaved: 0 }
-      };
-      resolve();
+        bookmarks: [],
+        settings: { totalSaved: 0, hasImported: false }
+      });
     });
   });
 }
 
-async function saveData() {
-  return new Promise((resolve) => {
-    chrome.storage.local.set({ stash_data: stashData }, resolve);
+function save() {
+  return new Promise(r => chrome.storage.local.set({ stash_data: data }, r));
+}
+
+function getTab() {
+  return new Promise(r => {
+    chrome.runtime.sendMessage({ action: 'getCurrentTab' }, res => r(res || null));
   });
 }
 
-async function loadCurrentTab() {
-  return new Promise((resolve) => {
-    chrome.runtime.sendMessage({ action: 'getCurrentTab' }, (response) => {
-      if (response) {
-        currentTab = response;
-        document.getElementById('pageTitle').textContent = response.title || 'Untitled';
-        document.getElementById('pageUrl').textContent = response.url || '';
-
-        const faviconEl = document.getElementById('pageFavicon');
-        if (response.favIconUrl) {
-          faviconEl.innerHTML = `<img src="${response.favIconUrl}" alt="">`;
-        } else if (response.url) {
-          try {
-            const domain = new URL(response.url).hostname;
-            faviconEl.innerHTML = `<img src="https://www.google.com/s2/favicons?domain=${domain}&sz=64" alt="">`;
-          } catch {
-            faviconEl.innerHTML = '<span class="placeholder-icon">🌐</span>';
-          }
-        }
+// ===== Bind Events =====
+function bind() {
+  // Tabs
+  document.querySelectorAll('.tab').forEach(t => {
+    t.addEventListener('click', () => {
+      document.querySelectorAll('.tab').forEach(x => x.classList.remove('active'));
+      document.querySelectorAll('.panel').forEach(x => x.classList.remove('active'));
+      t.classList.add('active');
+      document.getElementById('panel' + capitalize(t.dataset.tab)).classList.add('active');
+      if (t.dataset.tab === 'bookmarks') {
+        renderBookmarks();
+        setTimeout(() => document.getElementById('searchInput').focus(), 50);
       }
-      resolve();
+      if (t.dataset.tab === 'settings') renderSettings();
     });
   });
-}
 
-// ===== Event Listeners =====
-
-function setupEventListeners() {
-  // Save button
+  // Save
   document.getElementById('saveBtn').addEventListener('click', saveBookmark);
 
-  // Tags input
-  const tagsInput = document.getElementById('tagsInput');
-  tagsInput.addEventListener('keydown', handleTagInput);
-  document.getElementById('tagsWrapper').addEventListener('click', () => tagsInput.focus());
-
-  // Navigation
-  document.querySelectorAll('.nav-btn').forEach(btn => {
-    btn.addEventListener('click', () => switchView(btn.dataset.view));
-  });
+  // Tags
+  document.getElementById('tagInput').addEventListener('keydown', onTagKey);
+  document.getElementById('tagBox').addEventListener('click', () => document.getElementById('tagInput').focus());
 
   // Search
-  document.getElementById('searchInput').addEventListener('input', debounce(handleSearch, 200));
+  document.getElementById('searchInput').addEventListener('input', debounce(renderBookmarks, 150));
 
-  // Settings buttons
-  document.getElementById('btnImport').addEventListener('click', importChromeBookmarks);
-  document.getElementById('btnExport').addEventListener('click', exportBookmarks);
-  document.getElementById('btnAddCollection').addEventListener('click', addNewCollection);
-  document.getElementById('btnSidePanel').addEventListener('click', openSidePanel);
-  document.getElementById('btnSettings').addEventListener('click', () => switchView('viewSettings'));
-  document.getElementById('viewAllBtn').addEventListener('click', () => switchView('viewSearch'));
-}
-
-// ===== Views =====
-
-function switchView(viewId) {
-  document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
-  document.getElementById(viewId).classList.add('active');
-
-  document.querySelectorAll('.nav-btn').forEach(btn => {
-    btn.classList.toggle('active', btn.dataset.view === viewId);
+  // Settings
+  document.getElementById('btnImport').addEventListener('click', () => doImport(false));
+  document.getElementById('btnExport').addEventListener('click', exportData);
+  document.getElementById('btnClear').addEventListener('click', clearData);
+  document.getElementById('btnNewCol').addEventListener('click', newCollection);
+  document.getElementById('btnSidePanel').addEventListener('click', () => {
+    chrome.runtime.sendMessage({ action: 'openSidePanel' });
   });
 
-  if (viewId === 'viewSearch') {
-    setTimeout(() => document.getElementById('searchInput').focus(), 100);
-  }
-  if (viewId === 'viewSettings') {
-    renderSettingsCollections();
-  }
+  // Keyboard shortcut
+  document.addEventListener('keydown', e => {
+    if ((e.metaKey || e.ctrlKey) && e.key === 's') {
+      e.preventDefault();
+      saveBookmark();
+    }
+  });
 }
 
-// ===== Collections =====
+// ===== Save Tab =====
+function renderSaveTab() {
+  if (!currentTab) return;
 
-function renderCollectionChips() {
+  // Favicon
+  const favEl = document.getElementById('saveFavicon');
+  if (currentTab.favIconUrl) {
+    favEl.innerHTML = `<img src="${currentTab.favIconUrl}" alt="">`;
+  } else {
+    const letter = getHostname(currentTab.url).charAt(0).toUpperCase() || '?';
+    favEl.innerHTML = `<div class="fav-fallback">${letter}</div>`;
+  }
+
+  document.getElementById('savePageTitle').textContent = currentTab.title || 'Untitled';
+  document.getElementById('savePageUrl').textContent = getHostname(currentTab.url);
+
+  // Duplicate check
+  const isDupe = data.bookmarks.some(b => b.url === currentTab.url);
+  document.getElementById('dupeBanner').classList.toggle('hidden', !isDupe);
+
+  // Collection chips (exclude 'all')
   const container = document.getElementById('collectionChips');
   container.innerHTML = '';
-  stashData.collections.forEach(col => {
-    const chip = document.createElement('button');
-    chip.className = `collection-chip ${col.id === selectedCollection ? 'active' : ''}`;
-    chip.innerHTML = `<span class="chip-emoji">${col.emoji}</span> ${col.name}`;
-    chip.addEventListener('click', () => {
-      selectedCollection = col.id;
-      renderCollectionChips();
-    });
-    container.appendChild(chip);
+  data.collections.filter(c => c.id !== 'col_all').forEach(c => {
+    const el = document.createElement('button');
+    el.className = 'chip' + (c.id === selectedCol ? ' active' : '');
+    el.textContent = c.name;
+    el.addEventListener('click', () => { selectedCol = c.id; renderSaveTab(); });
+    container.appendChild(el);
   });
-}
 
-// ===== Tags =====
-
-function handleTagInput(e) {
-  if (e.key === 'Enter' || e.key === ',') {
-    e.preventDefault();
-    const value = e.target.value.trim().replace(',', '');
-    if (value && !currentTags.includes(value)) {
-      currentTags.push(value);
-      renderTags();
-      // Add to global tags
-      if (!stashData.tags.includes(value)) {
-        stashData.tags.push(value);
-      }
-    }
-    e.target.value = '';
-  } else if (e.key === 'Backspace' && !e.target.value && currentTags.length > 0) {
-    currentTags.pop();
-    renderTags();
-  }
-}
-
-function renderTags() {
-  const wrapper = document.getElementById('tagsWrapper');
-  const input = document.getElementById('tagsInput');
-  wrapper.querySelectorAll('.tag-pill').forEach(el => el.remove());
-
-  currentTags.forEach((tag, i) => {
-    const pill = document.createElement('span');
-    pill.className = `tag-pill ${TAG_COLORS[i % TAG_COLORS.length]}`;
-    pill.innerHTML = `${tag} <span class="remove-tag" data-tag="${tag}">×</span>`;
-    pill.querySelector('.remove-tag').addEventListener('click', () => {
-      currentTags = currentTags.filter(t => t !== tag);
-      renderTags();
-    });
-    wrapper.insertBefore(pill, input);
-  });
-}
-
-function generateTagSuggestions() {
-  if (!currentTab?.url) return;
-  const container = document.getElementById('tagSuggestions');
-  container.innerHTML = '';
-
+  // Tag suggestions
+  const sug = document.getElementById('suggestedTags');
+  sug.innerHTML = '';
   let suggestions = [];
   try {
-    const hostname = new URL(currentTab.url).hostname;
-    for (const [domain, tags] of Object.entries(DOMAIN_TAG_MAP)) {
-      if (hostname.includes(domain)) {
-        suggestions = tags;
-        break;
-      }
+    const host = new URL(currentTab.url).hostname;
+    for (const [d, t] of Object.entries(DOMAIN_TAGS)) {
+      if (host.includes(d)) { suggestions = t; break; }
     }
   } catch {}
+  // Add popular existing tags
+  const counts = {};
+  data.bookmarks.forEach(b => b.tags.forEach(t => { counts[t] = (counts[t] || 0) + 1; }));
+  const popular = Object.entries(counts).sort((a, b) => b[1] - a[1]).slice(0, 4).map(([t]) => t);
+  suggestions = [...new Set([...suggestions, ...popular])].filter(t => !tags.includes(t)).slice(0, 5);
 
-  // Add existing popular tags
-  const tagCounts = {};
-  stashData.bookmarks.forEach(bm => {
-    bm.tags.forEach(t => { tagCounts[t] = (tagCounts[t] || 0) + 1; });
-  });
-  const popularTags = Object.entries(tagCounts)
-    .sort((a, b) => b[1] - a[1])
-    .slice(0, 4)
-    .map(([t]) => t)
-    .filter(t => !suggestions.includes(t));
-
-  suggestions = [...suggestions, ...popularTags].slice(0, 6);
-
-  if (suggestions.length > 0) {
-    container.classList.add('show');
-    suggestions.forEach(tag => {
-      const el = document.createElement('button');
-      el.className = 'tag-suggestion';
-      el.textContent = `+ ${tag}`;
-      el.addEventListener('click', () => {
-        if (!currentTags.includes(tag)) {
-          currentTags.push(tag);
-          renderTags();
-        }
-      });
-      container.appendChild(el);
+  suggestions.forEach(t => {
+    const el = document.createElement('button');
+    el.className = 'sug-tag';
+    el.textContent = t;
+    el.addEventListener('click', () => {
+      if (!tags.includes(t)) { tags.push(t); renderTagPills(); }
     });
+    sug.appendChild(el);
+  });
+}
+
+function onTagKey(e) {
+  if (e.key === 'Enter' || e.key === ',') {
+    e.preventDefault();
+    const v = e.target.value.trim().replace(',', '');
+    if (v && !tags.includes(v)) { tags.push(v); renderTagPills(); }
+    e.target.value = '';
+  }
+  if (e.key === 'Backspace' && !e.target.value && tags.length) {
+    tags.pop();
+    renderTagPills();
   }
 }
 
-// ===== Duplicate Check =====
-
-function checkDuplicate() {
-  if (!currentTab?.url) return;
-  const exists = stashData.bookmarks.some(bm => bm.url === currentTab.url);
-  const warning = document.getElementById('duplicateWarning');
-  warning.classList.toggle('show', exists);
-  if (exists) {
-    document.getElementById('saveBtn').textContent = '⚡ Stash Again';
-  }
+function renderTagPills() {
+  const box = document.getElementById('tagBox');
+  const input = document.getElementById('tagInput');
+  box.querySelectorAll('.tag-pill').forEach(e => e.remove());
+  tags.forEach(t => {
+    const pill = document.createElement('span');
+    pill.className = 'tag-pill';
+    pill.innerHTML = `${esc(t)}<span class="tag-x">&times;</span>`;
+    pill.querySelector('.tag-x').addEventListener('click', () => {
+      tags = tags.filter(x => x !== t);
+      renderTagPills();
+    });
+    box.insertBefore(pill, input);
+  });
+  // Update suggestions
+  renderSaveTab();
 }
-
-// ===== Save =====
 
 async function saveBookmark() {
   if (!currentTab?.url) return;
-  const btn = document.getElementById('saveBtn');
 
-  const bookmark = {
-    id: 'bm_' + Date.now() + '_' + Math.random().toString(36).substr(2, 9),
+  const bm = {
+    id: 'bm_' + Date.now() + '_' + Math.random().toString(36).substr(2, 6),
     title: currentTab.title || 'Untitled',
     url: currentTab.url,
-    favicon: currentTab.favIconUrl || `https://www.google.com/s2/favicons?domain=${new URL(currentTab.url).hostname}&sz=64`,
-    tags: [...currentTags],
-    notes: document.getElementById('notesInput').value.trim(),
-    collectionId: selectedCollection,
+    hostname: getHostname(currentTab.url),
+    favicon: currentTab.favIconUrl || '',
+    tags: [...tags],
+    notes: document.getElementById('noteInput').value.trim(),
+    collectionId: selectedCol,
     createdAt: Date.now(),
-    updatedAt: Date.now()
   };
 
-  stashData.bookmarks.unshift(bookmark);
+  data.bookmarks.unshift(bm);
+  data.settings.totalSaved++;
+  await save();
 
-  // Update streak
-  const today = new Date().toDateString();
-  const lastSave = stashData.settings.lastSaveDate;
-  if (lastSave !== today) {
-    const yesterday = new Date(Date.now() - 86400000).toDateString();
-    if (lastSave === yesterday) {
-      stashData.settings.saveStreak += 1;
-    } else if (lastSave !== today) {
-      stashData.settings.saveStreak = 1;
-    }
-    stashData.settings.lastSaveDate = today;
+  // Toast
+  const toast = document.getElementById('saveToast');
+  toast.classList.add('show');
+  toast.classList.remove('hidden');
+  setTimeout(() => { toast.classList.remove('show'); }, 1800);
+
+  // Reset
+  tags = [];
+  document.getElementById('tagInput').value = '';
+  document.getElementById('noteInput').value = '';
+  renderTagPills();
+  renderSaveTab();
+}
+
+// ===== Bookmarks Tab =====
+function renderBookmarks() {
+  const query = (document.getElementById('searchInput')?.value || '').trim().toLowerCase();
+
+  // Filters
+  const filterRow = document.getElementById('filterRow');
+  filterRow.innerHTML = '';
+  data.collections.forEach(c => {
+    const count = c.id === 'col_all'
+      ? data.bookmarks.length
+      : data.bookmarks.filter(b => b.collectionId === c.id).length;
+    const el = document.createElement('button');
+    el.className = 'filter-chip' + (activeFilter === c.id ? ' active' : '');
+    el.innerHTML = `${esc(c.name)}<span class="filter-count">${count}</span>`;
+    el.addEventListener('click', () => { activeFilter = c.id; renderBookmarks(); });
+    filterRow.appendChild(el);
+  });
+
+  // Filter & search
+  let bms = [...data.bookmarks];
+  if (activeFilter !== 'col_all') {
+    bms = bms.filter(b => b.collectionId === activeFilter);
   }
-  stashData.settings.totalSaved += 1;
-
-  await saveData();
-
-  // UI feedback
-  btn.classList.add('saved');
-  btn.textContent = '✓ Stashed!';
-  spawnConfetti();
-  updateStreakUI();
-  renderRecentBookmarks();
-
-  setTimeout(() => {
-    btn.classList.remove('saved');
-    btn.textContent = '⚡ Stash It';
-    checkDuplicate();
-  }, 2000);
-}
-
-// ===== Confetti =====
-
-function spawnConfetti() {
-  const container = document.getElementById('confettiContainer');
-  const colors = ['#F5A623', '#A78BFA', '#60A5FA', '#6EE7B7', '#F472B6', '#FF6B6B', '#FBBF24'];
-
-  for (let i = 0; i < 30; i++) {
-    const piece = document.createElement('div');
-    piece.className = 'confetti-piece';
-    piece.style.left = Math.random() * 100 + '%';
-    piece.style.top = '40%';
-    piece.style.backgroundColor = colors[Math.floor(Math.random() * colors.length)];
-    piece.style.animationDelay = Math.random() * 0.3 + 's';
-    piece.style.width = (Math.random() * 6 + 4) + 'px';
-    piece.style.height = (Math.random() * 6 + 4) + 'px';
-    piece.style.borderRadius = Math.random() > 0.5 ? '50%' : '2px';
-    container.appendChild(piece);
-    setTimeout(() => piece.remove(), 1500);
+  if (query) {
+    bms = bms.filter(b =>
+      b.title.toLowerCase().includes(query) ||
+      b.url.toLowerCase().includes(query) ||
+      b.tags.some(t => t.toLowerCase().includes(query)) ||
+      b.notes.toLowerCase().includes(query)
+    );
   }
-}
 
-// ===== Streak =====
+  const list = document.getElementById('bmList');
+  list.innerHTML = '';
 
-function updateStreakUI() {
-  document.getElementById('streakCount').textContent = stashData.settings.saveStreak || 0;
-  document.getElementById('totalSaved').textContent = stashData.settings.totalSaved || 0;
-}
-
-// ===== Recent Bookmarks =====
-
-function renderRecentBookmarks() {
-  const container = document.getElementById('recentBookmarks');
-  const recent = stashData.bookmarks.slice(0, 5);
-
-  if (recent.length === 0) {
-    container.innerHTML = `
-      <div class="empty-state">
-        <span class="empty-icon">🪐</span>
-        <div class="empty-title">Your stash is empty</div>
-        <div class="empty-desc">Save your first bookmark above and start building your collection!</div>
+  if (bms.length === 0) {
+    list.innerHTML = `
+      <div class="empty">
+        <div class="empty-icon">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+        </div>
+        <div class="empty-title">${query ? 'No results' : 'No bookmarks yet'}</div>
+        <div class="empty-desc">${query ? 'Try a different search.' : 'Save a page or import your Chrome bookmarks from Settings.'}</div>
+        ${!query ? '<button class="empty-action" id="emptyImport">Import Chrome bookmarks</button>' : ''}
       </div>
     `;
+    const ib = document.getElementById('emptyImport');
+    if (ib) ib.addEventListener('click', () => doImport(false));
     return;
   }
 
-  container.innerHTML = '';
-  recent.forEach((bm, idx) => {
-    const item = createBookmarkItem(bm, idx);
-    container.appendChild(item);
-  });
-}
+  bms.forEach(bm => {
+    const item = document.createElement('a');
+    item.className = 'bm-item';
+    item.href = bm.url;
+    item.target = '_blank';
 
-function createBookmarkItem(bm, idx) {
-  const item = document.createElement('a');
-  item.className = 'bookmark-item';
-  item.href = bm.url;
-  item.target = '_blank';
-  item.style.animationDelay = `${idx * 50}ms`;
+    const favHtml = bm.favicon
+      ? `<img src="${bm.favicon}" alt="" onerror="this.parentElement.innerHTML='<span class=fav-letter>${esc(bm.hostname.charAt(0).toUpperCase())}</span>'">`
+      : `<span class="fav-letter">${esc(bm.hostname.charAt(0).toUpperCase() || '?')}</span>`;
 
-  const tagsHtml = bm.tags.slice(0, 3).map((tag, i) =>
-    `<span class="bm-tag-mini ${TAG_COLORS[i % TAG_COLORS.length]}">${tag}</span>`
-  ).join('');
+    const tagsHtml = bm.tags.slice(0, 3).map(t => `<span class="bm-tag">${esc(t)}</span>`).join('');
 
-  const timeAgo = getTimeAgo(bm.createdAt);
-
-  item.innerHTML = `
-    <div class="bm-favicon">
-      <img src="${bm.favicon}" alt="" onerror="this.parentElement.innerHTML='🌐'">
-    </div>
-    <div class="bm-info">
-      <div class="bm-title">${escapeHtml(bm.title)}</div>
-      <div class="bm-tags">${tagsHtml}</div>
-    </div>
-    <span class="bm-time">${timeAgo}</span>
-    <button class="bm-delete" title="Delete">×</button>
-  `;
-
-  item.querySelector('.bm-delete').addEventListener('click', async (e) => {
-    e.preventDefault();
-    e.stopPropagation();
-    stashData.bookmarks = stashData.bookmarks.filter(b => b.id !== bm.id);
-    stashData.settings.totalSaved = Math.max(0, stashData.settings.totalSaved - 1);
-    await saveData();
-    updateStreakUI();
-    renderRecentBookmarks();
-    checkDuplicate();
-  });
-
-  return item;
-}
-
-// ===== Search =====
-
-function handleSearch() {
-  const query = document.getElementById('searchInput').value.trim().toLowerCase();
-  const container = document.getElementById('searchResults');
-  const title = document.getElementById('searchResultsTitle');
-
-  if (!query) {
-    title.textContent = 'Start typing to search...';
-    container.innerHTML = '';
-    return;
-  }
-
-  const results = stashData.bookmarks.filter(bm => {
-    return bm.title.toLowerCase().includes(query) ||
-           bm.url.toLowerCase().includes(query) ||
-           bm.tags.some(t => t.toLowerCase().includes(query)) ||
-           bm.notes.toLowerCase().includes(query);
-  });
-
-  title.textContent = `${results.length} result${results.length !== 1 ? 's' : ''}`;
-  container.innerHTML = '';
-
-  if (results.length === 0) {
-    container.innerHTML = `
-      <div class="empty-state">
-        <span class="empty-icon">🔭</span>
-        <div class="empty-title">Nothing found</div>
-        <div class="empty-desc">Try different keywords or browse your collections.</div>
+    item.innerHTML = `
+      <div class="bm-fav">${favHtml}</div>
+      <div class="bm-body">
+        <div class="bm-name">${esc(bm.title)}</div>
+        <div class="bm-host">${esc(bm.hostname)}</div>
+        ${tagsHtml ? `<div class="bm-tags-row">${tagsHtml}</div>` : ''}
+      </div>
+      <span class="bm-time">${timeAgo(bm.createdAt)}</span>
+      <div class="bm-actions">
+        <button class="bm-act del" title="Delete">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
       </div>
     `;
-    return;
+
+    item.querySelector('.del').addEventListener('click', async e => {
+      e.preventDefault();
+      e.stopPropagation();
+      item.style.opacity = '0';
+      item.style.transform = 'translateX(20px)';
+      item.style.transition = 'all 200ms';
+      setTimeout(async () => {
+        data.bookmarks = data.bookmarks.filter(b => b.id !== bm.id);
+        data.settings.totalSaved = Math.max(0, data.settings.totalSaved - 1);
+        await save();
+        renderBookmarks();
+      }, 200);
+    });
+
+    list.appendChild(item);
+  });
+}
+
+// ===== Settings =====
+function renderSettings() {
+  document.getElementById('statCount').textContent = data.bookmarks.length;
+
+  if (data.settings.hasImported) {
+    document.getElementById('importBadge').textContent = 'Done';
   }
 
-  results.forEach((bm, idx) => {
-    container.appendChild(createBookmarkItem(bm, idx));
+  const container = document.getElementById('settingsCollections');
+  container.innerHTML = '';
+  data.collections.filter(c => !c.system).forEach(c => {
+    const count = data.bookmarks.filter(b => b.collectionId === c.id).length;
+    const el = document.createElement('div');
+    el.className = 'scol-item';
+    el.innerHTML = `
+      <span class="scol-dot" style="background:${c.color}"></span>
+      <span class="scol-name">${esc(c.name)}</span>
+      <span class="scol-count">${count}</span>
+    `;
+    container.appendChild(el);
   });
 }
 
-// ===== Import / Export =====
+async function doImport(silent) {
+  if (!silent) {
+    document.getElementById('importBadge').textContent = '...';
+  }
 
-async function importChromeBookmarks() {
-  const btn = document.getElementById('btnImport');
-  btn.querySelector('.btn-text').textContent = 'Importing...';
+  return new Promise(resolve => {
+    chrome.runtime.sendMessage({ action: 'importChromeBookmarks' }, async res => {
+      if (res?.bookmarks) {
+        const existing = new Set(data.bookmarks.map(b => b.url));
+        const fresh = res.bookmarks.filter(b => !existing.has(b.url));
+        data.bookmarks = [...fresh, ...data.bookmarks];
+        data.settings.totalSaved = data.bookmarks.length;
+        data.settings.hasImported = true;
+        await save();
 
-  chrome.runtime.sendMessage({ action: 'importChromeBookmarks' }, async (response) => {
-    if (response?.bookmarks) {
-      // Deduplicate
-      const existingUrls = new Set(stashData.bookmarks.map(b => b.url));
-      const newBookmarks = response.bookmarks.filter(b => !existingUrls.has(b.url));
-
-      stashData.bookmarks = [...newBookmarks, ...stashData.bookmarks];
-      stashData.settings.totalSaved += newBookmarks.length;
-      await saveData();
-      updateStreakUI();
-      renderRecentBookmarks();
-
-      btn.querySelector('.btn-text').textContent = `Imported ${newBookmarks.length} bookmarks!`;
-      setTimeout(() => {
-        btn.querySelector('.btn-text').textContent = 'Import Chrome Bookmarks';
-      }, 3000);
-    }
+        if (!silent) {
+          document.getElementById('importBadge').textContent = `+${fresh.length}`;
+          renderBookmarks();
+          renderSettings();
+        }
+      }
+      resolve();
+    });
   });
 }
 
-function exportBookmarks() {
-  const dataStr = JSON.stringify(stashData, null, 2);
-  const blob = new Blob([dataStr], { type: 'application/json' });
+function exportData() {
+  const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
-  a.download = `stash-bookmarks-${new Date().toISOString().slice(0, 10)}.json`;
+  a.download = `stash-export-${new Date().toISOString().slice(0, 10)}.json`;
   a.click();
   URL.revokeObjectURL(url);
-
-  const btn = document.getElementById('btnExport');
-  btn.querySelector('.btn-text').textContent = 'Exported!';
-  setTimeout(() => {
-    btn.querySelector('.btn-text').textContent = 'Export as JSON';
-  }, 2000);
 }
 
-// ===== Settings Collections =====
-
-function renderSettingsCollections() {
-  const container = document.getElementById('settingsCollections');
-  container.innerHTML = '';
-  stashData.collections.forEach(col => {
-    const btn = document.createElement('div');
-    btn.className = 'settings-btn';
-    btn.style.cursor = 'default';
-    btn.innerHTML = `
-      <span class="btn-icon">${col.emoji}</span>
-      <span class="btn-text">${col.name}</span>
-      <span style="font-size:11px; color: var(--text-muted);">
-        ${stashData.bookmarks.filter(b => b.collectionId === col.id).length}
-      </span>
-    `;
-    container.appendChild(btn);
-  });
+async function clearData() {
+  if (!confirm('This will delete all your Stash data. Are you sure?')) return;
+  data.bookmarks = [];
+  data.settings.totalSaved = 0;
+  data.settings.hasImported = false;
+  await save();
+  renderBookmarks();
+  renderSettings();
 }
 
-function addNewCollection() {
+function newCollection() {
   const name = prompt('Collection name:');
-  if (!name) return;
-  const emoji = prompt('Pick an emoji for this collection:', '📁') || '📁';
-
-  const col = {
+  if (!name?.trim()) return;
+  const colors = ['#3B82F6', '#8B5CF6', '#F59E0B', '#EC4899', '#22C55E', '#EF4444', '#06B6D4'];
+  data.collections.push({
     id: 'col_' + Date.now(),
     name: name.trim(),
-    emoji,
-    color: TAG_COLORS[stashData.collections.length % TAG_COLORS.length]
-  };
-  stashData.collections.push(col);
-  saveData();
-  renderCollectionChips();
-  renderSettingsCollections();
+    icon: 'folder',
+    color: colors[data.collections.length % colors.length],
+  });
+  save();
+  renderSaveTab();
+  renderSettings();
 }
 
-// ===== Side Panel =====
-
-function openSidePanel() {
-  chrome.runtime.sendMessage({ action: 'openSidePanel' });
+// ===== Util =====
+function getHostname(url) {
+  try { return new URL(url).hostname.replace('www.', ''); } catch { return url; }
 }
 
-// ===== Utilities =====
-
-function getTimeAgo(timestamp) {
-  const seconds = Math.floor((Date.now() - timestamp) / 1000);
-  if (seconds < 60) return 'now';
-  const minutes = Math.floor(seconds / 60);
-  if (minutes < 60) return `${minutes}m`;
-  const hours = Math.floor(minutes / 60);
-  if (hours < 24) return `${hours}h`;
-  const days = Math.floor(hours / 24);
-  if (days < 30) return `${days}d`;
-  const months = Math.floor(days / 30);
-  return `${months}mo`;
+function timeAgo(ts) {
+  const s = Math.floor((Date.now() - ts) / 1000);
+  if (s < 60) return 'now';
+  const m = Math.floor(s / 60);
+  if (m < 60) return m + 'm';
+  const h = Math.floor(m / 60);
+  if (h < 24) return h + 'h';
+  const d = Math.floor(h / 24);
+  if (d < 30) return d + 'd';
+  return Math.floor(d / 30) + 'mo';
 }
 
-function escapeHtml(str) {
-  const div = document.createElement('div');
-  div.textContent = str;
-  return div.innerHTML;
+function esc(s) {
+  const d = document.createElement('div');
+  d.textContent = s;
+  return d.innerHTML;
 }
 
-function debounce(fn, delay) {
-  let timer;
-  return (...args) => {
-    clearTimeout(timer);
-    timer = setTimeout(() => fn(...args), delay);
-  };
+function capitalize(s) { return s.charAt(0).toUpperCase() + s.slice(1); }
+
+function debounce(fn, ms) {
+  let t;
+  return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); };
 }

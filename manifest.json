@@ -1,14 +1,15 @@
 {
   "manifest_version": 3,
-  "name": "Stash — Bookmark Manager",
-  "version": "1.0.0",
-  "description": "A beautiful way to organize your bookmarks. Save, tag, search, and collect with delight.",
+  "name": "Stash",
+  "version": "2.0.0",
+  "description": "A fast, beautiful bookmark manager.",
   "permissions": [
     "activeTab",
     "storage",
     "bookmarks",
     "sidePanel",
-    "tabs"
+    "tabs",
+    "favicon"
   ],
   "action": {
     "default_popup": "popup.html",
