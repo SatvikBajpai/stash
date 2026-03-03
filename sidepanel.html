@@ -3,6 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <link rel="stylesheet" href="shared.css">
   <link rel="stylesheet" href="sidepanel.css">
   <title>Stash</title>
 </head>
@@ -18,13 +19,25 @@
 
       <div class="sidebar-search">
         <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-        <input type="text" class="sidebar-search-input" id="spSearch" placeholder="Search...">
+        <input type="text" class="sidebar-search-input" id="spSearch" placeholder="Search... (/)">
+      </div>
+
+      <div class="sidebar-sort">
+        <select class="sort-select" id="spSort">
+          <option value="recent">Recent</option>
+          <option value="frequent">Most visited</option>
+          <option value="forgotten">Forgotten</option>
+          <option value="alpha">A-Z</option>
+        </select>
       </div>
 
       <div class="sidebar-collections" id="spCollections"></div>
 
       <div class="sidebar-footer">
         <span id="spCount">0</span> bookmarks
+        <button class="sidebar-cmd-btn" id="spCmdBtn" title="Command palette (⌘K)">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+        </button>
       </div>
     </aside>
 
@@ -34,10 +47,77 @@
         <h1 class="main-title" id="spTitle">All Bookmarks</h1>
         <span class="main-count" id="spResultCount"></span>
       </div>
+      <div class="sp-toolbar">
+        <button class="sp-tool-btn" id="spAutoSort" title="Auto-sort">
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/></svg>
+          Sort
+        </button>
+        <button class="sp-tool-btn" id="spExport" title="Export">
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+          Export
+        </button>
+        <button class="sp-tool-btn" id="spSync" title="Sync with Chrome">
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>
+          Sync
+        </button>
+        <button class="sp-tool-btn" id="spViewToggle" title="Toggle view">
+          <svg class="view-icon" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/></svg>
+          <span class="view-label">Grid</span>
+        </button>
+        <button class="sp-tool-btn" id="spBulkSelect" title="Select multiple">
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><polyline points="9 11 12 14 22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+          <span class="bulk-label">Select</span>
+        </button>
+      </div>
       <div class="main-list" id="spList"></div>
     </main>
   </div>
 
+  <!-- Create Collection Modal -->
+  <div class="col-create-overlay hidden" id="colCreateOverlay">
+    <div class="col-create-modal">
+      <div class="col-create-header">New Collection</div>
+      <div class="col-create-field">
+        <label class="col-create-label">Name</label>
+        <input type="text" class="col-create-input" id="colCreateName" placeholder="Collection name" maxlength="24">
+      </div>
+      <div class="col-create-field">
+        <label class="col-create-label">Emoji</label>
+        <div class="col-emoji-grid" id="colEmojiGrid"></div>
+      </div>
+      <div class="col-create-field">
+        <label class="col-create-label">Color</label>
+        <div class="col-color-grid" id="colColorGrid"></div>
+      </div>
+      <div class="col-create-actions">
+        <button class="col-create-cancel" id="colCreateCancel">Cancel</button>
+        <button class="col-create-submit" id="colCreateSubmit">Create</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="undo-toast hidden" id="undoToast">
+    <span class="undo-toast-text" id="undoToastText">Bookmark deleted</span>
+    <button class="undo-btn" id="undoBtn">Undo</button>
+  </div>
+
+  <div class="bulk-bar hidden" id="bulkBar">
+    <span class="bulk-count" id="bulkCount">0 selected</span>
+    <button class="bulk-action-btn bulk-move" id="bulkMove">
+      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
+      Move to...
+    </button>
+    <button class="bulk-action-btn bulk-delete" id="bulkDelete">
+      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
+      <span class="bulk-del-label">Delete</span>
+    </button>
+    <button class="bulk-action-btn bulk-cancel" id="bulkCancel">Cancel</button>
+  </div>
+
+  <script src="springs.js"></script>
+  <script src="db.js"></script>
+  <script src="command-palette.js"></script>
+  <script src="keyboard.js"></script>
   <script src="sidepanel.js"></script>
 </body>
 </html>

@@ -2,125 +2,78 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=400">
+  <meta name="viewport" content="width=380">
+  <link rel="stylesheet" href="shared.css">
   <link rel="stylesheet" href="popup.css">
   <title>Stash</title>
 </head>
 <body>
 
-  <!-- Command bar overlay -->
-  <div class="overlay hidden" id="overlay"></div>
+  <div class="app" id="app">
 
-  <!-- Main app -->
-  <div class="app">
-
-    <!-- Top bar -->
-    <header class="topbar">
-      <div class="topbar-left">
-        <svg class="topbar-logo" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m13 2 5.5 5.5M6.5 16.5 2 22l5.5-4.5M16.5 6.5l-10 10"/><path d="m21 2-9.5 9.5M15 8l-6.5 6.5M2 21l9.5-9.5"/></svg>
-        <span class="topbar-title">Stash</span>
-      </div>
-      <div class="topbar-right">
-        <button class="topbar-btn" id="btnSidePanel" title="Open side panel">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="15" y1="3" x2="15" y2="21"/></svg>
-        </button>
-      </div>
+    <!-- Header -->
+    <header class="header">
+      <span class="header-title">stash</span>
+      <button class="hdr-panel-btn" id="btnSidePanel" title="Open side panel">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="15" y1="3" x2="15" y2="21"/></svg>
+      </button>
     </header>
 
-    <!-- Tabs -->
-    <nav class="tabs">
-      <button class="tab active" data-tab="save">Save</button>
-      <button class="tab" data-tab="bookmarks">Bookmarks</button>
-      <button class="tab" data-tab="settings">Settings</button>
-    </nav>
-
-    <!-- ===== SAVE TAB ===== -->
-    <section class="panel active" id="panelSave">
-      <div class="save-preview" id="savePreview">
-        <div class="save-favicon" id="saveFavicon"></div>
-        <div class="save-meta">
-          <div class="save-page-title" id="savePageTitle">Loading...</div>
-          <div class="save-page-url" id="savePageUrl"></div>
-        </div>
-      </div>
-
-      <div class="dupe-banner hidden" id="dupeBanner">
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
-        <span>Already in your stash</span>
-      </div>
-
-      <div class="field">
-        <label class="field-label">Collection</label>
-        <div class="chip-row" id="collectionChips"></div>
-      </div>
-
-      <div class="field">
-        <label class="field-label">Tags</label>
-        <div class="tag-input-box" id="tagBox">
-          <input type="text" class="tag-input" id="tagInput" placeholder="Add tag...">
-        </div>
-        <div class="suggested-tags" id="suggestedTags"></div>
-      </div>
-
-      <div class="field">
-        <label class="field-label">Note <span class="field-hint">optional</span></label>
-        <textarea class="text-field" id="noteInput" placeholder="Why is this useful?" rows="2"></textarea>
-      </div>
-
-      <button class="primary-btn" id="saveBtn">
-        <span class="btn-label">Save bookmark</span>
-        <span class="btn-shortcut">&#8984;S</span>
+    <div class="popup-toolbar">
+      <button class="pop-tool-btn" id="btnAutoSort" title="Auto-sort bookmarks">
+        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/></svg>
+        Sort
       </button>
+    </div>
 
-      <div class="save-toast hidden" id="saveToast">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
-        Saved
+    <!-- Save current page bar -->
+    <div class="save-bar" id="saveBar">
+      <div class="save-info">
+        <div class="save-fav" id="saveFav"></div>
+        <div class="save-meta">
+          <div class="save-title" id="saveTitle"></div>
+          <div class="save-url" id="saveUrl"></div>
+        </div>
       </div>
-    </section>
+      <button class="save-btn" id="btnSave">Save</button>
+    </div>
 
-    <!-- ===== BOOKMARKS TAB ===== -->
-    <section class="panel" id="panelBookmarks">
-      <div class="search-box">
-        <svg class="search-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-        <input type="text" class="search-input" id="searchInput" placeholder="Search bookmarks...">
+    <!-- Confirmation flash (shows after saving) -->
+    <div class="saved-bar hidden" id="savedBar">
+      <div class="saved-check">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><polyline points="20 6 9 17 4 12"/></svg>
       </div>
-      <div class="filter-row" id="filterRow"></div>
-      <div class="bm-list" id="bmList"></div>
-    </section>
+      <div class="saved-text" id="savedText">Saved</div>
+    </div>
 
-    <!-- ===== SETTINGS TAB ===== -->
-    <section class="panel" id="panelSettings">
-      <div class="settings-section">
-        <h3 class="settings-heading">Data</h3>
-        <button class="settings-row" id="btnImport">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-          <span>Import Chrome bookmarks</span>
-          <span class="settings-badge" id="importBadge"></span>
-        </button>
-        <button class="settings-row" id="btnExport">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
-          <span>Export as JSON</span>
-        </button>
-        <button class="settings-row danger" id="btnClear">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
-          <span>Clear all data</span>
-        </button>
-      </div>
-      <div class="settings-section">
-        <h3 class="settings-heading">Collections</h3>
-        <div id="settingsCollections"></div>
-        <button class="settings-row add-row" id="btnNewCol">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
-          <span>New collection</span>
-        </button>
-      </div>
-      <div class="settings-section">
-        <div class="about-text">Stash v2.0 — All data stored locally.<br><span id="statCount">0</span> bookmarks saved.</div>
-      </div>
-    </section>
+    <!-- Search -->
+    <div class="search-wrap">
+      <svg class="search-icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+      <input type="text" class="search-input" id="searchInput" placeholder="Search...">
+      <kbd class="search-kbd">&#8984;K</kbd>
+    </div>
 
+    <!-- Collection pills -->
+    <div class="pills" id="filters"></div>
+
+    <!-- Bookmark list -->
+    <div class="bm-list" id="bmList"></div>
+
+    <!-- Status -->
+    <div class="status">
+      <span id="statusCount">0 bookmarks</span>
+    </div>
   </div>
 
+  <div class="undo-toast hidden" id="undoToast">
+    <span class="undo-toast-text" id="undoToastText">Bookmark deleted</span>
+    <button class="undo-btn" id="undoBtn">Undo</button>
+  </div>
+
+  <script src="springs.js"></script>
+  <script src="db.js"></script>
+  <script src="command-palette.js"></script>
+  <script src="keyboard.js"></script>
   <script src="popup.js"></script>
 </body>
 </html>

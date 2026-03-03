@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <link rel="stylesheet" href="shared.css">
+  <link rel="stylesheet" href="dashboard.css">
+  <title>New Tab — Stash</title>
+</head>
+<body>
+
+  <div class="dash">
+    <!-- Top bar -->
+    <header class="dash-header">
+      <div class="dash-brand">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m13 2 5.5 5.5M6.5 16.5 2 22l5.5-4.5M16.5 6.5l-10 10"/><path d="m21 2-9.5 9.5M15 8l-6.5 6.5M2 21l9.5-9.5"/></svg>
+        <span>Stash</span>
+      </div>
+      <div class="dash-search-trigger" id="searchTrigger">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+        <span>Search bookmarks...</span>
+        <kbd>&#8984;K</kbd>
+      </div>
+      <div class="dash-header-actions">
+        <div class="dash-clock" id="dashClock"></div>
+        <div class="dash-sync-status" id="syncStatus"></div>
+      </div>
+    </header>
+
+    <!-- Rediscover card -->
+    <section class="rediscover-section hidden" id="rediscoverSection">
+      <div class="rediscover-label">Rediscover this</div>
+      <a class="rediscover-card glass-card" id="rediscoverCard" target="_blank">
+        <div class="rediscover-fav" id="rediscoverFav"></div>
+        <div class="rediscover-body">
+          <div class="rediscover-title" id="rediscoverTitle"></div>
+          <div class="rediscover-url" id="rediscoverUrl"></div>
+        </div>
+      </a>
+    </section>
+
+    <!-- Collection filter bar -->
+    <div class="dash-filters" id="dashFilters"></div>
+
+    <!-- Bento Grid -->
+    <section class="bento-grid" id="bentoGrid"></section>
+
+    <!-- Heatmap -->
+    <section class="heatmap-section">
+      <div class="heatmap-label">Activity</div>
+      <div class="heatmap-grid" id="heatmapGrid"></div>
+      <div class="heatmap-legend">
+        <span>Less</span>
+        <div class="heatmap-box" style="background:var(--bg-elevated)"></div>
+        <div class="heatmap-box" style="background:rgba(91,141,239,0.2)"></div>
+        <div class="heatmap-box" style="background:rgba(91,141,239,0.4)"></div>
+        <div class="heatmap-box" style="background:rgba(91,141,239,0.7)"></div>
+        <div class="heatmap-box" style="background:var(--accent)"></div>
+        <span>More</span>
+      </div>
+    </section>
+
+    <!-- Settings row -->
+    <section class="dash-settings">
+      <label class="dash-toggle">
+        <input type="checkbox" id="syncToggle">
+        <span>Sync to Chrome Bookmarks</span>
+      </label>
+      <div class="dash-stats">
+        <span id="dashStats"></span>
+      </div>
+    </section>
+  </div>
+
+  <script src="db.js"></script>
+  <script src="springs.js"></script>
+  <script src="command-palette.js"></script>
+  <script src="keyboard.js"></script>
+  <script src="sync.js"></script>
+  <script src="dashboard.js"></script>
+</body>
+</html>
